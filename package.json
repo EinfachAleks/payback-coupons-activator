@@ -57,7 +57,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "patchright": "^1.65.2"
+    "patchright": "^1.66.0"
   },
   "overrides": {
     "fast-uri": "3.1.9"
