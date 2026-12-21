@@ -48,16 +48,16 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "oxlint": "^1.98.0",
     "playwright": "^1.65.1",
     "prettier": "^3.10.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "patchright": "^1.66.0"
+    "patchright": "^1.66.1"
   },
   "overrides": {
     "fast-uri": "3.1.9"
