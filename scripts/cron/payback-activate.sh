@@ -2,7 +2,8 @@
 # Cron-Wrapper fuer den PayBack-Coupon-Job.
 # - Bis zu 3 Wiederholungen mit 15 min Pause, wenn ein Lauf fehlschlaegt.
 # - Telegram an den Activator-Bot (privater Chat): bei Erfolg mit neuen Coupons "<N> PAYBACK Coupons wurden aktiviert.",
-#   und erst wenn alle Versuche fehlschlagen eine Fehlermeldung.
+#   und erst wenn alle Versuche fehlschlagen eine Fehlermeldung. Uebersprungene (nicht aktivierbare) Coupons werden
+#   einmal gemeldet, nicht bei jedem stuendlichen Lauf erneut (gemeldete IDs: skipped-notified.txt neben last-run.txt).
 # - Status jedes Laufs in ~/.local/state/payback-activate/last-run.txt
 
 STATE_DIR="$HOME/.local/state/payback-activate"
@@ -55,6 +56,21 @@ $OUT"
 done
 
 N=$(printf '%s\n' "$OUT_ALL" | grep -cE '^Coupon [0-9]+ aktiviert')
+
+# Uebersprungene Coupons: jede ID zaehlt einmal, und nur, wenn kein Versuch sie doch noch aktiviert hat.
+# SKIPPED_NEW sind die, die noch in keiner Telegram-Nachricht standen; nur sie loesen einen Hinweis aus.
+count_lines() { printf '%s\n' "$1" | grep -c .; }
+SKIPPED_NOTIFIED="$STATE_DIR/skipped-notified.txt"
+ACTIVATED_IDS=$(printf '%s\n' "$OUT_ALL" | sed -n 's/^Coupon [0-9][0-9]* aktiviert ([^)]*): \([^ ]*\).*/\1/p')
+SKIPPED=$(printf '%s\n' "$OUT_ALL" | sed -n 's/^Coupon übersprungen: \([^ ]*\).*/\1/p' | sort -u | grep -vxF -e "$ACTIVATED_IDS")
+SKIPPED_NEW=$(printf '%s\n' "$SKIPPED" | grep -vxF -e "$(cat "$SKIPPED_NOTIFIED" 2>/dev/null)")
+S=$(count_lines "$SKIPPED")
+S_NEW=$(count_lines "$SKIPPED_NEW")
+SKIP_STATUS=""
+[ "$S" -gt 0 ] && SKIP_STATUS=", $S übersprungen"
+SKIP_MSG=""
+[ "$S_NEW" -gt 0 ] && SKIP_MSG="Nicht aktivierbare PAYBACK Coupons: $S (davon neu: $S_NEW)."
+
 TRY="Versuch $ATTEMPT/$MAX_ATTEMPTS"
 CHAT_ID=$(read_env TELEGRAM_CHAT_ID)
 
@@ -64,16 +80,31 @@ if [ "$RC" -ne 0 ]; then
   [ "$N" -gt 0 ] && MSG="$MSG Bis dahin $N Coupons aktiviert."
   [ -n "$ERR" ] && MSG="$MSG
 Fehler: $ERR"
+  [ -n "$SKIP_MSG" ] && MSG="$MSG
+$SKIP_MSG"
   BOT_CODE=$(send_telegram "$CHAT_ID" "$MSG")
-  echo "$TS | fehler: $TRY, Exit $RC, $N Coupons aktiviert, Bot-Nachricht HTTP $BOT_CODE" > "$STATUS"
+  # Ein abgebrochener Lauf hat evtl. nicht alle Coupons gesehen: gemeldete IDs nur ergaenzen, nicht ersetzen.
+  [ "$BOT_CODE" = "200" ] && [ "$S_NEW" -gt 0 ] && printf '%s\n' "$SKIPPED_NEW" >> "$SKIPPED_NOTIFIED"
+  echo "$TS | fehler: $TRY, Exit $RC, $N Coupons aktiviert$SKIP_STATUS, Bot-Nachricht HTTP $BOT_CODE" > "$STATUS"
   exit 1
 fi
 
-if [ "$N" -eq 0 ]; then
-  echo "$TS | ok: $TRY, keine neuen Coupons aktiviert" > "$STATUS"
+RESULT="keine neuen Coupons aktiviert"
+[ "$N" -gt 0 ] && RESULT="$N Coupons aktiviert"
+MSG=""
+[ "$N" -gt 0 ] && MSG="${N} PAYBACK Coupons wurden aktiviert."
+[ -n "$SKIP_MSG" ] && MSG="${MSG:+$MSG
+}$SKIP_MSG"
+
+if [ -z "$MSG" ]; then
+  printf '%s\n' "$SKIPPED" > "$SKIPPED_NOTIFIED"
+  echo "$TS | ok: $TRY, $RESULT$SKIP_STATUS" > "$STATUS"
   exit 0
 fi
 
-BOT_CODE=$(send_telegram "$CHAT_ID" "${N} PAYBACK Coupons wurden aktiviert.")
-echo "$TS | ok: $TRY, $N Coupons aktiviert, Bot-Nachricht HTTP $BOT_CODE" > "$STATUS"
+BOT_CODE=$(send_telegram "$CHAT_ID" "$MSG")
+# Erst nach erfolgreichem Versand merken, sonst ginge der Hinweis verloren. Ersetzen statt ergaenzen: wer nicht mehr
+# haengt, faellt raus und wird gemeldet, falls er spaeter wieder haengt.
+[ "$BOT_CODE" = "200" ] && printf '%s\n' "$SKIPPED" > "$SKIPPED_NOTIFIED"
+echo "$TS | ok: $TRY, $RESULT$SKIP_STATUS, Bot-Nachricht HTTP $BOT_CODE" > "$STATUS"
 [ "$BOT_CODE" = "200" ] || exit 1
