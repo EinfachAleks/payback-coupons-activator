@@ -1,6 +1,6 @@
 // Entry point for `npm run activatePaybackCoupons`. Wires the activation loop to the real Playwright CLI and state file.
 import { spawn } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { runActivationLoop } from "./activation-loop.mjs";
@@ -27,5 +27,7 @@ async function readState() {
   }
 }
 
+const resetState = () => rm(RUN_STATE_FILE, { force: true });
+
 await mkdir(STATE_DIR, { recursive: true });
-process.exit(await runActivationLoop({ runSpec: runSpecOnce, readState }));
+process.exit(await runActivationLoop({ resetState, runSpec: runSpecOnce, readState }));

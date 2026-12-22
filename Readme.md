@@ -53,7 +53,7 @@ If you don't need to watch it, leave the window open but untouched — **closing
 
 ### Telegram notifications
 
-Optional — skipped silently when `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` are unset. The activator itself sends only one message: a prompt to solve the Turnstile checkbox manually in the browser window. Result and error notifications are the job of whatever schedules the run (e.g. a cron wrapper that counts the `Coupon N aktiviert` log lines). After every notification the bot also deletes any messages sent to it from chat IDs other than `TELEGRAM_CHAT_ID`.
+Optional — skipped silently when `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` are unset. The activator itself sends only one message: a prompt to solve the Turnstile checkbox manually in the browser window. Result and error notifications are the job of whatever schedules the run (e.g. a cron wrapper that counts the `Coupon N aktiviert` log lines). The included wrapper `scripts/cron/payback-activate.sh` does this and also reports coupons that could not be activated (`Coupon übersprungen: …`), once per stuck coupon rather than on every run. After every notification the bot also deletes any messages sent to it from chat IDs other than `TELEGRAM_CHAT_ID`.
 
 ### Debugging
 
