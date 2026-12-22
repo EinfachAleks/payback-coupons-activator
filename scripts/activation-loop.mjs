@@ -9,11 +9,13 @@ const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * @param {object} deps
+ * @param {() => Promise<void>} deps.resetState clears the run state left by the previous launcher run
  * @param {(run: number) => Promise<number>} deps.runSpec starts one spec process, resolves with its exit code
  * @param {() => Promise<{status?: string, total?: number} | undefined>} deps.readState reads the run state after a run
  * @returns {Promise<number>} process exit code for the launcher
  */
 export async function runActivationLoop({
+  resetState,
   runSpec,
   readState,
   sleep = defaultSleep,
@@ -22,6 +24,9 @@ export async function runActivationLoop({
   maxRuns = MAX_RUNS,
   restartDelayMs = RESTART_DELAY_MS,
 }) {
+  // Only here, not per process: the total must survive the restarts within this run.
+  await resetState();
+
   for (let run = 1; run <= maxRuns; run++) {
     log(`\n=== Prozess ${run}/${maxRuns} startet ===`);
     const code = await runSpec(run);

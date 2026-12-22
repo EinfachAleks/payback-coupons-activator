@@ -15,6 +15,7 @@ function harness({ exitCodes, states, maxRuns = 10 }: { exitCodes: number[]; sta
 
   const run = () =>
     runActivationLoop({
+      resetState: async () => {},
       runSpec: async (run: number) => {
         runs.push(run);
         return exitCodes[exitIndex++] ?? 0;
