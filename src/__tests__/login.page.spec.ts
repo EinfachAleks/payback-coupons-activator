@@ -23,6 +23,7 @@ const FAST_TURNSTILE: Partial<TurnstileTimings> = {
   tokenPollTimeoutMs: 500,
   tokenPollIntervalMs: 50,
   widgetSettleMs: 100,
+  checkboxAppearTimeoutMs: 100,
   clickAttempts: 1,
   tokenPollAfterClickMs: 200,
 };
@@ -176,11 +177,23 @@ test.describe("login", () => {
     await page.goto(`${BASE}/login`);
 
     await expect(
-      new LoginPage(page, undefined, { timings: FAST_LOGIN, turnstileTimings: FAST_TURNSTILE }).login(
+      new LoginPage(page, async () => {}, { timings: FAST_LOGIN, turnstileTimings: FAST_TURNSTILE }).login(
         "kunde-123",
         "geheim",
       ),
     ).rejects.toThrow("Cloudflare Turnstile konnte nicht gelöst werden");
+  });
+
+  test("throws without the manual wait when no manual-solve callback is given", async ({ page }) => {
+    await openLogin(page, { token: "" });
+    await page.goto(`${BASE}/login`);
+    const timings = { ...FAST_LOGIN, captchaTimeoutMs: 60_000 };
+    const startedAt = Date.now();
+
+    await expect(
+      new LoginPage(page, undefined, { timings, turnstileTimings: FAST_TURNSTILE }).login("kunde-123", "geheim"),
+    ).rejects.toThrow("Cloudflare Turnstile konnte nicht gelöst werden");
+    expect(Date.now() - startedAt).toBeLessThan(30_000);
   });
 
   test("throws a timeout when the login never leaves the login page", async ({ page }) => {

@@ -48,6 +48,7 @@ export class LoginPage {
 
   constructor(
     private readonly page: Page,
+    // Leave out when nobody can reach the browser window (cron): a failed solve then throws without waiting.
     private readonly onManualTurnstileRequired?: () => Promise<void>,
     options: LoginOptions = {},
   ) {
@@ -105,8 +106,11 @@ export class LoginPage {
 
     const solved = await this.turnstile.solveIfPresent();
     if (!solved) {
+      if (!this.onManualTurnstileRequired) {
+        throw new Error(TURNSTILE_FAILED_MESSAGE);
+      }
       console.warn("Automated Turnstile solve failed — solve the challenge in the browser window to continue.");
-      await this.onManualTurnstileRequired?.();
+      await this.onManualTurnstileRequired();
       if (!(await this.turnstile.waitForToken(this.timings.captchaTimeoutMs))) {
         throw new Error(TURNSTILE_FAILED_MESSAGE);
       }

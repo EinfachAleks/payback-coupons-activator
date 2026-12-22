@@ -1,7 +1,8 @@
-import { type Page } from "@playwright/test";
+import { type Frame, type Page } from "@playwright/test";
 
 const TURNSTILE_FRAME_URL_PATTERN = /challenges\.cloudflare\.com/;
 const TOKEN_INPUT_SELECTOR = "input[name='botProtectionResponse']";
+const CHECKBOX_SELECTOR = "input[type='checkbox']";
 const MIN_TOKEN_LENGTH = 20;
 
 // Checkbox center, relative to the ~300x65px iframe's top-left corner.
@@ -18,6 +19,9 @@ export type TurnstileTimings = {
   // The iframe URL shows up before the checkbox inside it has rendered; a click that early lands on
   // nothing. Give the widget time to render (and to auto-issue a token) before clicking, then retry.
   widgetSettleMs: number;
+  // How long to wait before each click until the checkbox is rendered. The widget first shows a spinner
+  // ("verifying"), also after a rejected click; a click during that time is lost.
+  checkboxAppearTimeoutMs: number;
   clickAttempts: number;
   tokenPollAfterClickMs: number;
 };
@@ -28,6 +32,7 @@ export const DEFAULT_TURNSTILE_TIMINGS: TurnstileTimings = {
   tokenPollTimeoutMs: 30_000,
   tokenPollIntervalMs: 500,
   widgetSettleMs: 3_000,
+  checkboxAppearTimeoutMs: 15_000,
   clickAttempts: 3,
   tokenPollAfterClickMs: 10_000,
 };
@@ -46,7 +51,7 @@ export class TurnstileService {
 
   // page.frames() over a selector probe: Turnstile's iframe lives in a closed shadow DOM.
   async isPresent(): Promise<boolean> {
-    return this.page.frames().some(frame => TURNSTILE_FRAME_URL_PATTERN.test(frame.url()));
+    return this.findTurnstileFrame() !== undefined;
   }
 
   async hasToken(): Promise<boolean> {
@@ -77,7 +82,13 @@ export class TurnstileService {
       }
 
       for (let attempt = 1; attempt <= this.timings.clickAttempts; attempt++) {
-        const turnstileFrame = this.page.frames().find(frame => TURNSTILE_FRAME_URL_PATTERN.test(frame.url()));
+        const checkboxReady = await this.waitForCheckboxOrToken();
+        if (await this.hasToken()) {
+          console.log("Turnstile cleared — token auto-issued.");
+          return true;
+        }
+
+        const turnstileFrame = this.findTurnstileFrame();
         if (!turnstileFrame) return false;
 
         // frame.locator("body").click() lets Playwright scroll the iframe into view automatically
@@ -92,7 +103,9 @@ export class TurnstileService {
           console.log("Turnstile cleared — token issued.");
           return true;
         }
-        console.warn(`Turnstile click ${attempt}/${this.timings.clickAttempts} did not yield a token.`);
+        console.warn(
+          `Turnstile click ${attempt}/${this.timings.clickAttempts} did not yield a token (checkbox visible: ${checkboxReady}).`,
+        );
       }
       return false;
     } catch (error) {
@@ -100,6 +113,30 @@ export class TurnstileService {
       console.error(`Turnstile solveIfPresent failed: ${message}`);
       return false;
     }
+  }
+
+  private findTurnstileFrame(): Frame | undefined {
+    return this.page.frames().find(frame => TURNSTILE_FRAME_URL_PATTERN.test(frame.url()));
+  }
+
+  // Returns whether the checkbox is visible. On false the caller still clicks the fixed offset, in case
+  // Cloudflare changed the markup. Patchright locators see into the widget's closed shadow root.
+  private async waitForCheckboxOrToken(): Promise<boolean> {
+    let visible = false;
+    await this.pollUntil(
+      async () => {
+        visible =
+          (await this.findTurnstileFrame()
+            ?.locator(CHECKBOX_SELECTOR)
+            .first()
+            .isVisible()
+            .catch(() => false)) ?? false;
+        return visible || (await this.hasToken());
+      },
+      this.timings.checkboxAppearTimeoutMs,
+      this.timings.tokenPollIntervalMs,
+    );
+    return visible;
   }
 
   private waitForTurnstileFrame(): Promise<boolean> {

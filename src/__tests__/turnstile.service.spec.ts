@@ -12,11 +12,12 @@ const FAST: Partial<TurnstileTimings> = {
   tokenPollTimeoutMs: 800,
   tokenPollIntervalMs: 50,
   widgetSettleMs: 300,
+  checkboxAppearTimeoutMs: 300,
   clickAttempts: 2,
   tokenPollAfterClickMs: 400,
 };
 
-type FrameMode = "none" | "solves-on-click" | "dead";
+type FrameMode = "none" | "solves-on-click" | "late-checkbox" | "dead";
 
 // Parent page with the hidden token input. The challenge iframe is served from a separate origin, so it
 // reports clicks to the parent via postMessage; the parent then writes the token, like Cloudflare does.
@@ -45,6 +46,15 @@ ${iframe}
 }
 
 function challengeHtml(frame: FrameMode) {
+  if (frame === "late-checkbox") {
+    // Like the real widget: a spinner first, then the checkbox. Clicks on the spinner are lost.
+    return `<!doctype html><html><body style="margin:0;width:300px;height:65px">Verifying<script>
+setTimeout(() => {
+  document.body.innerHTML = '<input type="checkbox" style="position:absolute;margin:0;left:20px;top:22px;width:20px;height:20px">';
+  document.querySelector("input").addEventListener("click", () => parent.postMessage("clicked", "*"));
+}, 1000);
+</script></body></html>`;
+  }
   const script =
     frame === "solves-on-click"
       ? 'document.body.addEventListener("click", () => parent.postMessage("clicked", "*"));'
@@ -132,6 +142,21 @@ test.describe("solveIfPresent", () => {
 
     expect(await new TurnstileService(page, FAST).solveIfPresent()).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBeGreaterThanOrEqual(1);
+  });
+
+  test("waits for a late checkbox instead of wasting the click on the spinner", async ({ page }) => {
+    await openSite(page, { frame: "late-checkbox" });
+    const timings = { ...FAST, checkboxAppearTimeoutMs: 5_000, clickAttempts: 1 };
+
+    expect(await new TurnstileService(page, timings).solveIfPresent()).toBe(true);
+  });
+
+  test("accepts a token that is issued while waiting for the checkbox, without clicking", async ({ page }) => {
+    await openSite(page, { frame: "dead", autoTokenAfterMs: 1_000 });
+    const timings = { ...FAST, checkboxAppearTimeoutMs: 5_000, clickAttempts: 1 };
+
+    expect(await new TurnstileService(page, timings).solveIfPresent()).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBe(0);
   });
 
   test("returns false when the widget never yields a token after all click attempts", async ({ page }) => {

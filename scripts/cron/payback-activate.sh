@@ -5,6 +5,7 @@
 #   und erst wenn alle Versuche fehlschlagen eine Fehlermeldung. Uebersprungene (nicht aktivierbare) Coupons werden
 #   einmal gemeldet, nicht bei jedem stuendlichen Lauf erneut (gemeldete IDs: skipped-notified.txt neben last-run.txt).
 # - Status jedes Laufs in ~/.local/state/payback-activate/last-run.txt
+# - Ausgabe und Screenshot des letzten fehlgeschlagenen Versuchs: last-failure.txt und last-failure.png daneben.
 # - Holt vor dem Lauf neue Commits von origin/main (nur Fast-Forward), Ergebnis in last-update.txt daneben.
 #   Ein fehlgeschlagenes Update stoppt den Lauf nie.
 
@@ -104,10 +105,16 @@ OUT_ALL=""
 while :; do
   ATTEMPT=$((ATTEMPT + 1))
   touch "$LAST_ATTEMPT"
-  OUT=$(xvfb-run -a npm run activatePaybackCoupons 2>&1)
+  OUT=$(UNATTENDED=1 xvfb-run -a npm run activatePaybackCoupons 2>&1)
   RC=$?
   OUT_ALL="$OUT_ALL
 $OUT"
+  if [ "$RC" -ne 0 ]; then
+    # Der naechste Versuch leert test-results/, deshalb hier sichern.
+    rm -f "$STATE_DIR/last-failure.png"
+    { echo "$(date '+%F %T') | Versuch $ATTEMPT/$MAX_ATTEMPTS, Exit $RC"; printf '%s\n' "$OUT"; } > "$STATE_DIR/last-failure.txt"
+    cp test-results/*/failure.png "$STATE_DIR/last-failure.png" 2>/dev/null
+  fi
   if [ "$RC" -eq 0 ] || [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then break; fi
   sleep "$RETRY_DELAY"
 done
