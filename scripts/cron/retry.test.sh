@@ -20,6 +20,9 @@ set -- \$(sed -n "\${n}p" "$T/plan")
 i=0; while [ \$i -lt \$2 ]; do i=\$((i + 1)); echo "Coupon \$i aktiviert (0 übrig): id\$i"; done
 rc=\$1; shift 2
 for id; do echo "Coupon übersprungen: \$id — locator.click: Timeout 10000ms exceeded." >&2; done
+[ -n "\$UNATTENDED" ] || echo "Error: UNATTENDED not set"
+rm -rf test-results
+[ \$rc -ne 0 ] && mkdir -p test-results/run && echo "shot \$n" > test-results/run/failure.png
 [ \$rc -ne 0 ] && echo "Error: Timeout waiting for password step (attempt \$n)"
 exit \$rc
 EOF
@@ -37,6 +40,8 @@ EOF
   MESSAGES=$(cat "$T/messages" 2>/dev/null)
   STATUS=$(cat "$SD/last-run.txt" 2>/dev/null)
   NOTIFIED=$(cat "$SD/skipped-notified.txt" 2>/dev/null)
+  FAILURE_LOG=$(cat "$SD/last-failure.txt" 2>/dev/null)
+  FAILURE_SHOT=$(cat "$SD/last-failure.png" 2>/dev/null)
   rm -rf "$T"
 }
 
@@ -53,6 +58,8 @@ check "all fail: status" "${STATUS#* | }" "fehler: Versuch 4/4, Exit 1, 2 Coupon
 scenario "second succeeds" "1 3
 0 5"
 check "retry ok: stops after 2 attempts" "$ATTEMPTS" "2"
+check "retry ok: failed attempt's screenshot survives the retry" "$FAILURE_SHOT" "shot 1"
+check "retry ok: failed attempt's output is kept, run is marked unattended" "$(printf '%s\n' "$FAILURE_LOG" | grep Error)" "Error: Timeout waiting for password step (attempt 1)"
 check "retry ok: exit 0" "$RC" "0"
 check "retry ok: success message counts both attempts, no failure message" "$MESSAGES" "8 PAYBACK Coupons wurden aktiviert."
 check "retry ok: status" "${STATUS#* | }" "ok: Versuch 2/4, 8 Coupons aktiviert, Bot-Nachricht HTTP 200"

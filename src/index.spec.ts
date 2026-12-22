@@ -12,11 +12,12 @@ test("activate PayBack coupons", async ({ page }) => {
   const userPassword = process.env.userPassword as string;
   const telegram = new TelegramService();
   const couponPage = new CouponPage(page);
-  const loginPage = new LoginPage(page, () =>
+  const requestManualTurnstile = () =>
     telegram.send(
       "*PAYBACK Coupons*\nCloudflare Turnstile — bitte Checkbox im Browser manuell lösen (Fenster öffnen).",
-    ),
-  );
+    );
+  // The cron wrapper sets UNATTENDED: its browser runs on an invisible Xvfb display, and the wrapper retries by itself.
+  const loginPage = new LoginPage(page, process.env.UNATTENDED ? undefined : requestManualTurnstile);
 
   await runActivation({
     login: async () => {
