@@ -41,4 +41,5 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Cron wrapper self-checks
-        run: sh scripts/cron/retry.test.sh && sh scripts/cron/send_telegram.test.sh
+        # A loop, not a list: "before" runs on the base commit, which may lack a newly added self-check.
+        run: for t in scripts/cron/*.test.sh; do sh "$t" || exit 1; done

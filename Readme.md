@@ -78,7 +78,7 @@ npm run smoke:headed
 
 Smoke tests are not part of the regular run. The stealth test visits `bot.sannysoft.com` and needs network access. Failed runs leave a screenshot (`failure.png`) and a Playwright trace in `test-results/` and an HTML report in `playwright-report/`.
 
-Husky runs `lint-staged` on commit and `commitlint` on the message, so commits must follow [Conventional Commits](https://www.conventionalcommits.org/). The GitHub Actions workflow (`.github/workflows/playwright.yml`) runs Oxlint and Prettier on pushes and pull requests to `main`; it does not run the coupon activation or the smoke tests.
+Husky runs `lint-staged` on commit and `commitlint` on the message, so commits must follow [Conventional Commits](https://www.conventionalcommits.org/). The GitHub Actions workflow (`.github/workflows/playwright.yml`) runs Oxlint, Prettier, the unit tests in `src/__tests__` and the cron wrapper self-checks (`scripts/cron/*.test.sh`) on pushes and pull requests to `main`; it does not run the coupon activation or the smoke tests.
 
 ## Contributing
 
